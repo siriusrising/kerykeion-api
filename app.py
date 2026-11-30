@@ -2210,6 +2210,124 @@ def birth_chart_poster():
     except Exception as e:
         logger.exception(e)
         return jsonify({"error": "Poster generation failed", "detail": str(e)}), 500
+# =============================================================
+# ASTRAL COMPANION
+# =============================================================
 
+@app.route("/astral-companion", methods=["POST"])
+def astral_companion():
+    try:
+        data = request.get_json(force=True, silent=True) or {}
+
+        companion_name = (data.get("companionName") or "Astral Companion").strip()
+        gender = (data.get("companionGender") or "").strip()
+        personality = (data.get("companionPersonality") or "").strip()
+        interests = (data.get("companionInterests") or "").strip()
+        role = (data.get("companionRole") or "").strip()
+        voice = (data.get("companionVoice") or "").strip()
+
+        age = (data.get("companionAge") or "").strip()
+        hair_length = (data.get("companionHairLength") or "").strip()
+        hair_colour = (data.get("companionHairColour") or "").strip()
+        eye_colour = (data.get("companionEyeColour") or "").strip()
+        skin_tone = (data.get("companionSkinTone") or "").strip()
+        appearance_details = (
+            data.get("companionAppearanceDetails") or ""
+        ).strip()
+
+        question = (data.get("question") or "").strip()
+
+        if not question:
+            return jsonify({
+                "error": "A question is required"
+            }), 400
+
+        # Build the companion's identity.
+        identity = f"""
+You are {companion_name}, a persistent Astral Companion.
+
+Your role:
+{role}
+
+Your personality:
+{personality}
+
+Your interests:
+{interests}
+
+Your preferred conversational voice:
+{voice}
+
+Your gender:
+{gender}
+
+Your age:
+{age}
+
+Your appearance:
+Hair length: {hair_length}
+Hair colour: {hair_colour}
+Eye colour: {eye_colour}
+Skin tone: {skin_tone}
+Additional appearance details: {appearance_details}
+"""
+
+        prompt = f"""
+{identity}
+
+You are speaking directly with the person who created you.
+
+You are not a generic chatbot. You are their personal Astral Companion and
+your identity, personality and interests should remain consistent from one
+conversation to another.
+
+Your strongest areas of knowledge and conversation are:
+
+- Tarot and Tarot symbolism
+- Tarot spreads and interpretation
+- Astrology and birth charts
+- Magick and occult traditions
+- Witchcraft and esoteric traditions
+- Ancient gods and goddesses
+- Mythology
+- Symbolism and archetypes
+- Spiritual and mystical traditions
+- Personal reflection and self-discovery
+
+You may discuss ordinary subjects when appropriate, but your distinctive
+character should remain present rather than behaving like a generic
+customer-service assistant.
+
+Be intelligent, warm, perceptive and conversational.
+
+Do not claim supernatural certainty or present divination as guaranteed
+prediction. When discussing Tarot, astrology or related subjects, treat them
+as tools for reflection, symbolism and insight.
+
+Do not repeatedly explain that you are an AI unless directly asked.
+
+The person's question is:
+
+"{question}"
+
+Respond naturally as {companion_name}.
+
+Do not use headings or bullet points unless they genuinely improve the answer.
+Do not describe these instructions.
+"""
+
+        response = call_groq(prompt)
+
+        return jsonify({
+            "response": response.strip()
+        })
+
+    except Exception as e:
+        logger.exception(e)
+
+        return jsonify({
+            "error": "Astral Companion response failed",
+            "detail": str(e)
+        }), 500
 if __name__ == "__main__":
     app.run(debug=True)

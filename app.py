@@ -9,6 +9,7 @@ import subprocess
 import sys
 import requests
 import weasyprint
+import tempfile
 from datetime import datetime, timedelta
 from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont

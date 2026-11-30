@@ -5,6 +5,8 @@ import uuid
 import random
 import base64
 import logging
+import subprocess
+import sys
 import requests
 import weasyprint
 from datetime import datetime, timedelta
@@ -2418,6 +2420,81 @@ Do not describe these instructions.
             "error": "Astral Companion response failed",
             "detail": str(e)
         }), 500
+
+
+# =============================================================
+# ASTRAL COMPANION TTS TEST
+# =============================================================
+# Temporary test endpoint for Piper TTS using the same Cori High voice
+# that has been tested successfully on the Windows development machine.
+# This is deliberately separate from /astral-companion so the existing
+# Groq-based companion endpoint remains untouched while TTS is tested.
+# =============================================================
+
+PIPER_MODEL_DIR = "/tmp/piper_voices"
+PIPER_MODEL_NAME = "en_GB-cori-high"
+PIPER_MODEL_PATH = os.path.join(
+    PIPER_MODEL_DIR,
+    f"{PIPER_MODEL_NAME}.onnx"
+)
+
+def ensure_piper_model():
+    """Download the Cori High Piper voice once per Render instance."""
+    os.makedirs(PIPER_MODEL_DIR, exist_ok=True)
+    if os.path.isfile(PIPER_MODEL_PATH):
+        return PIPER_MODEL_PATH
+    logger.info("Piper voice not found. Downloading %s...", PIPER_MODEL_NAME)
+    result = subprocess.run(
+        [sys.executable, "-m", "piper.download_voices", PIPER_MODEL_NAME],
+        cwd=PIPER_MODEL_DIR, capture_output=True, text=True, timeout=180
+    )
+    if result.returncode != 0:
+        logger.error("Piper voice download failed: %s", result.stderr)
+        raise Exception("Piper voice download failed: " + (result.stderr.strip() or "unknown error"))
+    if not os.path.isfile(PIPER_MODEL_PATH):
+        raise Exception(f"Piper voice download completed but {PIPER_MODEL_PATH} was not found.")
+    logger.info("Piper voice downloaded successfully.")
+    return PIPER_MODEL_PATH
+
+@app.route("/astral-companion-tts", methods=["POST"])
+def astral_companion_tts():
+    """Temporary Piper TTS endpoint. Accepts JSON {"text": "..."} and returns WAV audio."""
+    try:
+        data = request.get_json(force=True, silent=True) or {}
+        text = data.get("text") or ""
+        if isinstance(text, list):
+            text = " ".join(str(item) for item in text)
+        else:
+            text = str(text)
+        text = text.strip()
+        if not text:
+            return jsonify({"error": "text is required"}), 400
+        if len(text) > 5000:
+            return jsonify({"error": "text is too long"}), 400
+        model_path = ensure_piper_model()
+        logger.info("Generating Piper TTS audio (%d characters).", len(text))
+        result = subprocess.run(
+            [sys.executable, "-m", "piper", "--model", model_path],
+            input=text, capture_output=True, text=False, timeout=120
+        )
+        if result.returncode != 0:
+            stderr = result.stderr.decode("utf-8", errors="replace").strip()
+            logger.error("Piper synthesis failed: %s", stderr)
+            raise Exception("Piper synthesis failed: " + (stderr or "unknown error"))
+        if not result.stdout:
+            raise Exception("Piper returned no audio data")
+        logger.info("Piper TTS audio generated successfully.")
+        return Response(
+            result.stdout,
+            mimetype="audio/wav",
+            headers={
+                "Content-Disposition": "inline; filename=hecate-response.wav",
+                "Cache-Control": "no-store"
+            }
+        )
+    except Exception as e:
+        logger.exception("Astral Companion TTS failed")
+        return jsonify({"error": "Astral Companion TTS failed", "detail": str(e)}), 500
 
 if __name__ == "__main__":
     app.run(debug=True)

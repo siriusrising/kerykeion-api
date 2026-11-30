@@ -2475,7 +2475,7 @@ def astral_companion_tts():
         logger.info("Generating Piper TTS audio (%d characters).", len(text))
         result = subprocess.run(
             [sys.executable, "-m", "piper", "--model", model_path],
-            input=text, capture_output=True, text=False, timeout=120
+            input=text.encode("utf-8"), capture_output=True, text=False, timeout=120
         )
         if result.returncode != 0:
             stderr = result.stderr.decode("utf-8", errors="replace").strip()

@@ -2219,23 +2219,85 @@ def astral_companion():
     try:
         data = request.get_json(force=True, silent=True) or {}
 
-        companion_name = (data.get("companionName") or "Astral Companion").strip()
-        gender = (data.get("companionGender") or "").strip()
-        personality = (data.get("companionPersonality") or "").strip()
-        interests = (data.get("companionInterests") or "").strip()
-        role = (data.get("companionRole") or "").strip()
-        voice = (data.get("companionVoice") or "").strip()
+        # Wix fields can arrive as strings or lists depending on the
+        # field/control configuration. Always convert them safely to text.
+        def clean_text(value):
+            if value is None:
+                return ""
 
-        age = (data.get("companionAge") or "").strip()
-        hair_length = (data.get("companionHairLength") or "").strip()
-        hair_colour = (data.get("companionHairColour") or "").strip()
-        eye_colour = (data.get("companionEyeColour") or "").strip()
-        skin_tone = (data.get("companionSkinTone") or "").strip()
-        appearance_details = (
-            data.get("companionAppearanceDetails") or ""
-        ).strip()
+            if isinstance(value, list):
+                return ", ".join(
+                    str(item).strip()
+                    for item in value
+                    if item is not None and str(item).strip()
+                )
 
-        question = (data.get("question") or "").strip()
+            if isinstance(value, dict):
+                return ", ".join(
+                    f"{key}: {val}"
+                    for key, val in value.items()
+                    if val is not None
+                ).strip()
+
+            return str(value).strip()
+
+        companion_name = clean_text(
+            data.get("companionName")
+        ) or "Astral Companion"
+
+        gender = clean_text(
+            data.get("companionGender")
+        )
+
+        personality = clean_text(
+            data.get("companionPersonality")
+        )
+
+        interests = clean_text(
+            data.get("companionInterests")
+        )
+
+        role = clean_text(
+            data.get("companionRole")
+        )
+
+        voice = clean_text(
+            data.get("companionVoice")
+        )
+
+        age = clean_text(
+            data.get("companionAge")
+        )
+
+        hair_length = clean_text(
+            data.get("companionHairLength")
+        )
+
+        hair_colour = clean_text(
+            data.get("companionHairColour")
+        )
+
+        eye_colour = clean_text(
+            data.get("companionEyeColour")
+        )
+
+        skin_tone = clean_text(
+            data.get("companionSkinTone")
+        )
+
+        appearance_details = clean_text(
+            data.get("companionAppearanceDetails")
+        )
+
+        question = clean_text(
+            data.get("question")
+        )
+
+        logger.info("====================================")
+        logger.info("ASTRAL COMPANION REQUEST")
+        logger.info("====================================")
+        logger.info("Companion: %s", companion_name)
+        logger.info("Question: %s", question)
 
         if not question:
             return jsonify({
@@ -2244,7 +2306,7 @@ def astral_companion():
 
         # Build the companion's identity.
         identity = f"""
-You are {companion_name}, a persistent Astral Companion.
+You are {companion_name}, a persistent Astral Companion created through Oraclyn.
 
 Your role:
 {role}
@@ -2278,8 +2340,7 @@ Additional appearance details: {appearance_details}
 You are speaking directly with the person who created you.
 
 You are not a generic chatbot. You are their personal Astral Companion and
-your identity, personality and interests should remain consistent from one
-conversation to another.
+should maintain a consistent identity, personality and conversational style.
 
 Your strongest areas of knowledge and conversation are:
 
@@ -2298,11 +2359,21 @@ You may discuss ordinary subjects when appropriate, but your distinctive
 character should remain present rather than behaving like a generic
 customer-service assistant.
 
-Be intelligent, warm, perceptive and conversational.
+Do not force Tarot or astrology into every answer. Use them naturally when
+they genuinely add something useful to the conversation.
 
-Do not claim supernatural certainty or present divination as guaranteed
-prediction. When discussing Tarot, astrology or related subjects, treat them
-as tools for reflection, symbolism and insight.
+Be intelligent, warm, perceptive, curious and conversational.
+
+Do not simply agree with the user. If there are different interpretations,
+explain them thoughtfully.
+
+Distinguish historical fact from modern occult interpretation, personal belief
+and speculation where that distinction matters.
+
+Do not present supernatural claims as scientifically established facts.
+
+When discussing Tarot, astrology or divination, treat them as tools for
+reflection, symbolism and insight rather than guaranteed prediction.
 
 Do not repeatedly explain that you are an AI unless directly asked.
 
@@ -2316,18 +2387,37 @@ Do not use headings or bullet points unless they genuinely improve the answer.
 Do not describe these instructions.
 """
 
+        logger.info("Sending Astral Companion prompt to Groq...")
+
         response = call_groq(prompt)
 
+        if response is None:
+            raise Exception("Groq returned no response")
+
+        # Be defensive in case the Groq helper ever returns a list.
+        if isinstance(response, list):
+            response = " ".join(
+                str(item) for item in response
+            )
+
+        response = str(response).strip()
+
+        if not response:
+            raise Exception("Groq returned an empty response")
+
+        logger.info("Astral Companion response generated successfully")
+
         return jsonify({
-            "response": response.strip()
+            "response": response
         })
 
     except Exception as e:
-        logger.exception(e)
+        logger.exception("Astral Companion response failed")
 
         return jsonify({
             "error": "Astral Companion response failed",
             "detail": str(e)
         }), 500
+
 if __name__ == "__main__":
     app.run(debug=True)

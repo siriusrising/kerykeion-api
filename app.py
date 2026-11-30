@@ -9,7 +9,6 @@ import subprocess
 import sys
 import requests
 import weasyprint
-import tempfile
 from datetime import datetime, timedelta
 from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont
@@ -2474,25 +2473,75 @@ def astral_companion_tts():
             return jsonify({"error": "text is too long"}), 400
         model_path = ensure_piper_model()
         logger.info("Generating Piper TTS audio (%d characters).", len(text))
-        result = subprocess.run(
-            [sys.executable, "-m", "piper", "--model", model_path],
-            input=text.encode("utf-8"), capture_output=True, text=False, timeout=120
+        # Piper plays audio through the system when no output file is supplied.
+        # Render has no audio device, so explicitly write the WAV to a temporary
+        # file and return the file bytes instead.
+        temp_wav = tempfile.NamedTemporaryFile(
+            suffix=".wav", delete=False
         )
-        if result.returncode != 0:
-            stderr = result.stderr.decode("utf-8", errors="replace").strip()
-            logger.error("Piper synthesis failed: %s", stderr)
-            raise Exception("Piper synthesis failed: " + (stderr or "unknown error"))
-        if not result.stdout:
-            raise Exception("Piper returned no audio data")
-        logger.info("Piper TTS audio generated successfully.")
-        return Response(
-            result.stdout,
-            mimetype="audio/wav",
-            headers={
-                "Content-Disposition": "inline; filename=hecate-response.wav",
-                "Cache-Control": "no-store"
-            }
-        )
+        temp_wav_path = temp_wav.name
+        temp_wav.close()
+
+        try:
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "piper",
+                    "--model",
+                    model_path,
+                    "--output_file",
+                    temp_wav_path
+                ],
+                input=text.encode("utf-8"),
+                capture_output=True,
+                text=False,
+                timeout=120
+            )
+
+            if result.returncode != 0:
+                stderr = result.stderr.decode(
+                    "utf-8", errors="replace"
+                ).strip()
+                logger.error("Piper synthesis failed: %s", stderr)
+                raise Exception(
+                    "Piper synthesis failed: "
+                    + (stderr or "unknown error")
+                )
+
+            if not os.path.isfile(temp_wav_path):
+                raise Exception("Piper did not create the WAV file")
+
+            with open(temp_wav_path, "rb") as audio_file:
+                audio_data = audio_file.read()
+
+            if not audio_data:
+                raise Exception("Piper created an empty WAV file")
+
+            logger.info(
+                "Piper TTS audio generated successfully (%d bytes).",
+                len(audio_data)
+            )
+
+            return Response(
+                audio_data,
+                mimetype="audio/wav",
+                headers={
+                    "Content-Disposition":
+                        "inline; filename=hecate-response.wav",
+                    "Cache-Control": "no-store"
+                }
+            )
+
+        finally:
+            try:
+                if os.path.exists(temp_wav_path):
+                    os.remove(temp_wav_path)
+            except Exception:
+                logger.warning(
+                    "Could not remove temporary WAV file: %s",
+                    temp_wav_path
+                )
     except Exception as e:
         logger.exception("Astral Companion TTS failed")
         return jsonify({"error": "Astral Companion TTS failed", "detail": str(e)}), 500
